@@ -99,6 +99,29 @@ public struct PricingEngine: Sendable {
         )
     }
 
+    /// Computes USD saved from prompt-cache reads for a single record.
+    public func cacheSavings(for record: TokenUsageRecord) -> Decimal {
+        guard record.cacheReadTokens > 0, let pricing = pricing(for: record.model) else {
+            return 0
+        }
+        return pricing.cacheSavings(cacheReadTokens: record.cacheReadTokens)
+    }
+
+    /// Computes total USD cost across a batch of records.
+    public func totalCost(for records: [TokenUsageRecord]) -> Decimal {
+        records.reduce(Decimal(0)) { $0 + cost(for: $1) }
+    }
+
+    /// Computes total USD saved from prompt caching across a batch of records.
+    public func totalCacheSavings(for records: [TokenUsageRecord]) -> Decimal {
+        records.reduce(Decimal(0)) { $0 + cacheSavings(for: $1) }
+    }
+
+    /// Returns a clean display name for a raw model string, falling back to the raw string.
+    public func displayName(for modelName: String) -> String {
+        pricing(for: modelName)?.displayName ?? modelName
+    }
+
     /// Normalizes a model name by lowercasing, stripping provider prefixes (`anthropic/`, `openai/`),
     /// and collapsing punctuation.
     public static func normalize(_ raw: String) -> String {
