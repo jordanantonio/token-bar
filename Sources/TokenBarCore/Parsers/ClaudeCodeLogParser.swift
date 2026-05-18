@@ -11,12 +11,42 @@ public struct ClaudeCodeLogParser: UsageLogParser, Sendable {
     public init() {}
 
     public func parseFile(at url: URL, startingAtOffset byteOffset: UInt64) throws -> LogParseResult {
-        let data = try Data(contentsOf: url)
-        let content = String(decoding: data, as: UTF8.self)
+        let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+        let fileSize = (attributes[.size] as? NSNumber)?.uint64Value ?? 0
+
+        // Reset to 0 if the file was truncated or rotated
+        let effectiveOffset = byteOffset <= fileSize ? byteOffset : 0
+        if effectiveOffset == fileSize {
+            return LogParseResult(records: [], newByteOffset: fileSize, skippedLines: 0)
+        }
+
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+
+        try handle.seek(toOffset: effectiveOffset)
+        let chunk = try handle.readToEnd() ?? Data()
+        guard !chunk.isEmpty else {
+            return LogParseResult(records: [], newByteOffset: effectiveOffset, skippedLines: 0)
+        }
+
+        // Only consume through the last newline if the file is actively being written,
+        // unless the entire file ends cleanly with a JSON object.
+        let consumableData: Data
+        let consumedBytes: UInt64
+        if let lastNewline = chunk.lastIndex(of: 0x0A) {
+            let endIdx = chunk.index(after: lastNewline)
+            consumableData = chunk[..<endIdx]
+            consumedBytes = UInt64(consumableData.count)
+        } else {
+            consumableData = chunk
+            consumedBytes = UInt64(chunk.count)
+        }
+
+        let content = String(decoding: consumableData, as: UTF8.self)
         let (records, skipped) = parseContentWithStats(content, fileURL: url)
         return LogParseResult(
             records: records,
-            newByteOffset: UInt64(data.count),
+            newByteOffset: effectiveOffset + consumedBytes,
             skippedLines: skipped
         )
     }
