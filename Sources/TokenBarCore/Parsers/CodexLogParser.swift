@@ -12,12 +12,64 @@ public struct CodexLogParser: UsageLogParser, Sendable {
     public init() {}
 
     public func parseFile(at url: URL, startingAtOffset byteOffset: UInt64) throws -> LogParseResult {
-        let data = try Data(contentsOf: url)
-        let content = String(decoding: data, as: UTF8.self)
-        let (records, skipped) = parseContentWithStats(content, fileURL: url)
+        let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+        let fileSize = (attributes[.size] as? NSNumber)?.uint64Value ?? 0
+
+        let effectiveOffset = byteOffset <= fileSize ? byteOffset : 0
+        if effectiveOffset == fileSize {
+            return LogParseResult(records: [], newByteOffset: fileSize, skippedLines: 0)
+        }
+
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+
+        // If resuming mid-file, peek the first line for session_meta context (cwd, sessionId, model)
+        var initialSessionId: String?
+        var initialProjectPath: String?
+        var initialModel: String?
+        if effectiveOffset > 0 {
+            try handle.seek(toOffset: 0)
+            let headerData = try handle.read(upToCount: min(Int(effectiveOffset), 8192)) ?? Data()
+            if let headerStr = String(data: headerData, encoding: .utf8),
+               let firstLine = headerStr.split(whereSeparator: \.isNewline).first,
+               let lineData = firstLine.data(using: .utf8),
+               let json = try? JSONSerialization.jsonObject(with: lineData) as? [String: Any],
+               (json["type"] as? String) == "session_meta",
+               let payload = json["payload"] as? [String: Any] {
+                initialSessionId = payload["id"] as? String
+                initialProjectPath = payload["cwd"] as? String
+                initialModel = payload["model"] as? String
+            }
+        }
+
+        try handle.seek(toOffset: effectiveOffset)
+        let chunk = try handle.readToEnd() ?? Data()
+        guard !chunk.isEmpty else {
+            return LogParseResult(records: [], newByteOffset: effectiveOffset, skippedLines: 0)
+        }
+
+        let consumableData: Data
+        let consumedBytes: UInt64
+        if let lastNewline = chunk.lastIndex(of: 0x0A) {
+            let endIdx = chunk.index(after: lastNewline)
+            consumableData = chunk[..<endIdx]
+            consumedBytes = UInt64(consumableData.count)
+        } else {
+            consumableData = chunk
+            consumedBytes = UInt64(chunk.count)
+        }
+
+        let content = String(decoding: consumableData, as: UTF8.self)
+        let (records, skipped) = parseContentWithStats(
+            content,
+            fileURL: url,
+            initialModel: initialModel,
+            initialSessionId: initialSessionId,
+            initialProjectPath: initialProjectPath
+        )
         return LogParseResult(
             records: records,
-            newByteOffset: UInt64(data.count),
+            newByteOffset: effectiveOffset + consumedBytes,
             skippedLines: skipped
         )
     }
@@ -26,13 +78,19 @@ public struct CodexLogParser: UsageLogParser, Sendable {
         parseContentWithStats(content, fileURL: fileURL).records
     }
 
-    internal func parseContentWithStats(_ content: String, fileURL: URL?) -> (records: [TokenUsageRecord], skipped: Int) {
+    internal func parseContentWithStats(
+        _ content: String,
+        fileURL: URL?,
+        initialModel: String? = nil,
+        initialSessionId: String? = nil,
+        initialProjectPath: String? = nil
+    ) -> (records: [TokenUsageRecord], skipped: Int) {
         var records: [TokenUsageRecord] = []
         var skipped = 0
 
-        var activeModel = "gpt-5-codex"
-        var activeSessionId = fileURL?.deletingPathExtension().lastPathComponent
-        var activeProjectPath: String?
+        var activeModel = initialModel ?? "gpt-5-codex"
+        var activeSessionId = initialSessionId ?? fileURL?.deletingPathExtension().lastPathComponent
+        var activeProjectPath: String? = initialProjectPath
 
         let lines = content.split(whereSeparator: \.isNewline)
         for (lineIdx, rawLine) in lines.enumerated() {
