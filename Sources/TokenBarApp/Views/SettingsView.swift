@@ -9,15 +9,21 @@ struct SettingsView: View {
 
     @State private var dailyBudgetText: String = ""
     @State private var monthlyBudgetText: String = ""
+    @State private var claudePathText: String = ""
+    @State private var codexPathText: String = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             menuBarSection
             budgetSection
+            providersSection
+            logPathsSection
             dataPortabilitySection
         }
         .onAppear {
             syncBudgetFields()
+            claudePathText = viewModel.preferences.customClaudeLogPath ?? ""
+            codexPathText = viewModel.preferences.customCodexLogPath ?? ""
         }
     }
 
@@ -114,6 +120,77 @@ struct SettingsView: View {
         viewModel.preferences.budgetConfig.dailyCostLimit = daily
         viewModel.preferences.budgetConfig.monthlyCostLimit = monthly
         viewModel.statusMessage = "Budget limits updated"
+    }
+
+    private var providersSection: some View {
+        SettingsCard(title: "Enabled Providers") {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(Provider.allCases) { provider in
+                    Toggle(isOn: Binding(
+                        get: { viewModel.preferences.enabledProviders.contains(provider) },
+                        set: { enabled in
+                            if enabled {
+                                viewModel.preferences.enabledProviders.insert(provider)
+                            } else {
+                                viewModel.preferences.enabledProviders.remove(provider)
+                            }
+                        }
+                    )) {
+                        HStack(spacing: 6) {
+                            Image(systemName: provider.symbolName)
+                                .font(.system(size: 11))
+                                .foregroundStyle(BreakdownListView.color(for: provider))
+                            Text(provider.displayName)
+                                .font(.system(size: 11))
+                        }
+                    }
+                    .toggleStyle(.checkbox)
+                }
+            }
+        }
+    }
+
+    private var logPathsSection: some View {
+        SettingsCard(title: "Local Log Directories") {
+            VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Claude Code Projects")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    TextField("~/.claude/projects", text: $claudePathText)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 11, design: .monospaced))
+                        .onSubmit(applyLogPaths)
+                }
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Codex Sessions")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    TextField("~/.codex/sessions", text: $codexPathText)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 11, design: .monospaced))
+                        .onSubmit(applyLogPaths)
+                }
+
+                HStack {
+                    Spacer()
+                    Button("Apply Paths") {
+                        applyLogPaths()
+                    }
+                    .controlSize(.small)
+                }
+            }
+        }
+    }
+
+    private func applyLogPaths() {
+        let trimmedClaude = claudePathText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedCodex = codexPathText.trimmingCharacters(in: .whitespacesAndNewlines)
+        viewModel.preferences.customClaudeLogPath = trimmedClaude.isEmpty ? nil : trimmedClaude
+        viewModel.preferences.customCodexLogPath = trimmedCodex.isEmpty ? nil : trimmedCodex
+        viewModel.refreshNow()
+        viewModel.statusMessage = "Log paths updated"
     }
 
     private var dataPortabilitySection: some View {
