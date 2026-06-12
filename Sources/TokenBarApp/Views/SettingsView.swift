@@ -14,6 +14,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 14) {
             menuBarSection
             budgetSection
+            dataPortabilitySection
         }
         .onAppear {
             syncBudgetFields()
@@ -113,6 +114,74 @@ struct SettingsView: View {
         viewModel.preferences.budgetConfig.dailyCostLimit = daily
         viewModel.preferences.budgetConfig.monthlyCostLimit = monthly
         viewModel.statusMessage = "Budget limits updated"
+    }
+
+    private var dataPortabilitySection: some View {
+        SettingsCard(title: "Import & Export") {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Button("Export CSV") {
+                        saveFile(defaultName: "tokenbar-usage.csv", contentType: .commaSeparatedText) { url in
+                            let csv = viewModel.exportCSV()
+                            try csv.write(to: url, atomically: true, encoding: .utf8)
+                            viewModel.statusMessage = "Exported CSV to \(url.lastPathComponent)"
+                        }
+                    }
+                    .controlSize(.small)
+
+                    Button("Export JSON") {
+                        saveFile(defaultName: "tokenbar-usage.json", contentType: .json) { url in
+                            let data = try viewModel.exportJSON()
+                            try data.write(to: url, options: .atomic)
+                            viewModel.statusMessage = "Exported JSON to \(url.lastPathComponent)"
+                        }
+                    }
+                    .controlSize(.small)
+
+                    Button("Import...") {
+                        openImportPanel()
+                    }
+                    .controlSize(.small)
+                }
+
+                Divider()
+
+                HStack {
+                    Text("\(viewModel.snapshot.totalRecordCount) cached events")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Reset & Rescan") {
+                        viewModel.resetCacheAndRescan()
+                    }
+                    .controlSize(.small)
+                }
+            }
+        }
+    }
+
+    private func saveFile(defaultName: String, contentType: UTType, writer: (URL) throws -> Void) {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = defaultName
+        panel.allowedContentTypes = [contentType]
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let url = panel.url {
+            do {
+                try writer(url)
+            } catch {
+                viewModel.statusMessage = "Export failed: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    private func openImportPanel() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json, .commaSeparatedText]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        if panel.runModal() == .OK, let url = panel.url {
+            viewModel.importFile(at: url)
+        }
     }
 }
 
