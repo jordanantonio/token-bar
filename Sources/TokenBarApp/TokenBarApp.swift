@@ -3,13 +3,19 @@ import TokenBarCore
 
 @main
 struct TokenBarApp: App {
+    @State private var viewModel = UsageViewModel()
+
     var body: some Scene {
         MenuBarExtra {
-            Text("TokenBar")
-                .padding()
-                .frame(width: 380, height: 520)
+            DashboardView(viewModel: viewModel)
         } label: {
-            Label("TokenBar", systemImage: "gauge.with.dots.needle.67percent")
+            let summary = viewModel.menuBarSummary
+            MenuBarLabelView(
+                cost: summary.totalCost,
+                tokens: summary.totalTokens,
+                style: viewModel.preferences.menuBarStyle,
+                alertSeverity: viewModel.snapshot.budgetEvaluation.highestSeverity
+            )
         }
         .menuBarExtraStyle(.window)
     }
