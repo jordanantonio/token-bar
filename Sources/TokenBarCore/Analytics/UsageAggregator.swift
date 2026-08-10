@@ -191,4 +191,53 @@ public struct UsageAggregator: Sendable {
             return lhs.totalTokens > rhs.totalTokens
         }
     }
+
+    /// Groups records by `(provider, sessionId)` and returns sessions sorted by most recent activity.
+    public func sessionBreakdown(
+        records: [TokenUsageRecord],
+        for timeRange: TimeRange,
+        referenceDate: Date = Date(),
+        limit: Int = 25
+    ) -> [SessionSummary] {
+        let scoped = filter(records: records, for: timeRange, referenceDate: referenceDate)
+        let withSessions = scoped.filter { ($0.sessionId?.isEmpty == false) }
+        guard !withSessions.isEmpty else { return [] }
+
+        struct Key: Hashable {
+            let provider: Provider
+            let sessionId: String
+        }
+
+        let grouped = Dictionary(grouping: withSessions) { record in
+            Key(provider: record.provider, sessionId: record.sessionId!)
+        }
+
+        let summaries: [SessionSummary] = grouped.compactMap { key, items in
+            guard let first = items.min(by: { $0.timestamp < $1.timestamp }),
+                  let last = items.max(by: { $0.timestamp < $1.timestamp }) else {
+                return nil
+            }
+            let modelCounts = Dictionary(grouping: items) { pricingEngine.displayName(for: $0.model) }
+                .mapValues(\.count)
+            let primaryModel = modelCounts.max { $0.value < $1.value }?.key
+                ?? pricingEngine.displayName(for: first.model)
+            let projectName = items.compactMap { $0.projectPath?.isEmpty == false ? $0.projectName : nil }.first
+                ?? "Uncategorized"
+
+            return SessionSummary(
+                sessionId: key.sessionId,
+                provider: key.provider,
+                projectName: projectName,
+                primaryModel: primaryModel,
+                startedAt: first.timestamp,
+                lastActivityAt: last.timestamp,
+                totalTokens: items.reduce(0) { $0 + $1.totalTokens },
+                cacheReadTokens: items.reduce(0) { $0 + $1.cacheReadTokens },
+                cost: pricingEngine.totalCost(for: items),
+                eventCount: items.count
+            )
+        }
+
+        return Array(summaries.sorted { $0.lastActivityAt > $1.lastActivityAt }.prefix(max(1, limit)))
+    }
 }

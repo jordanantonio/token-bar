@@ -9,11 +9,13 @@ public struct DashboardSnapshot: Sendable, Equatable {
     public let providers: [ProviderUsage]
     public let models: [ModelUsage]
     public let projects: [ProjectUsage]
+    public let sessions: [SessionSummary]
     public let dailyBuckets: [DailyUsageBucket]
     public let hourlyBuckets: [HourlyUsageBucket]
     public let burnRate: BurnRateSnapshot
     public let cacheReport: CacheSavingsReport
     public let budgetEvaluation: BudgetEvaluation
+    public let spendAnomaly: SpendAnomaly?
     public let totalRecordCount: Int
 
     public init(
@@ -24,11 +26,13 @@ public struct DashboardSnapshot: Sendable, Equatable {
         providers: [ProviderUsage],
         models: [ModelUsage],
         projects: [ProjectUsage],
+        sessions: [SessionSummary] = [],
         dailyBuckets: [DailyUsageBucket],
         hourlyBuckets: [HourlyUsageBucket],
         burnRate: BurnRateSnapshot,
         cacheReport: CacheSavingsReport,
         budgetEvaluation: BudgetEvaluation,
+        spendAnomaly: SpendAnomaly? = nil,
         totalRecordCount: Int
     ) {
         self.timeRange = timeRange
@@ -38,11 +42,13 @@ public struct DashboardSnapshot: Sendable, Equatable {
         self.providers = providers
         self.models = models
         self.projects = projects
+        self.sessions = sessions
         self.dailyBuckets = dailyBuckets
         self.hourlyBuckets = hourlyBuckets
         self.burnRate = burnRate
         self.cacheReport = cacheReport
         self.budgetEvaluation = budgetEvaluation
+        self.spendAnomaly = spendAnomaly
         self.totalRecordCount = totalRecordCount
     }
 
@@ -54,11 +60,13 @@ public struct DashboardSnapshot: Sendable, Equatable {
             providers: [],
             models: [],
             projects: [],
+            sessions: [],
             dailyBuckets: [],
             hourlyBuckets: [],
             burnRate: .zero,
             cacheReport: .empty,
             budgetEvaluation: .empty,
+            spendAnomaly: nil,
             totalRecordCount: 0
         )
     }
@@ -78,6 +86,7 @@ public final class UsageCoordinator: @unchecked Sendable {
     public let burnRateCalculator: BurnRateCalculator
     public let cacheSavingsAnalyzer: CacheSavingsAnalyzer
     public let budgetEvaluator: BudgetEvaluator
+    public let anomalyDetector: UsageAnomalyDetector
 
     public init(
         pricingEngine: PricingEngine = PricingEngine(),
@@ -99,6 +108,7 @@ public final class UsageCoordinator: @unchecked Sendable {
         self.burnRateCalculator = BurnRateCalculator(pricingEngine: pricingEngine, calendar: calendar)
         self.cacheSavingsAnalyzer = CacheSavingsAnalyzer(pricingEngine: pricingEngine)
         self.budgetEvaluator = BudgetEvaluator(pricingEngine: pricingEngine, calendar: calendar)
+        self.anomalyDetector = UsageAnomalyDetector()
     }
 
     /// Scans local log directories for newly appended bytes, parses them incrementally,
@@ -170,9 +180,11 @@ public final class UsageCoordinator: @unchecked Sendable {
         let providers = aggregator.providerBreakdown(records: allRecords, for: timeRange, referenceDate: referenceDate)
         let models = aggregator.modelBreakdown(records: allRecords, for: timeRange, referenceDate: referenceDate)
         let projects = aggregator.projectBreakdown(records: allRecords, for: timeRange, referenceDate: referenceDate)
+        let sessions = aggregator.sessionBreakdown(records: allRecords, for: timeRange, referenceDate: referenceDate)
 
         let chartDays: Int = (timeRange == .last7Days) ? 7 : 30
         let dailyBuckets = timeSeriesBuilder.dailyBuckets(for: allRecords, days: chartDays, endingOn: referenceDate)
+        let baselineBuckets = timeSeriesBuilder.dailyBuckets(for: allRecords, days: 8, endingOn: referenceDate)
         let hourlyBuckets = timeSeriesBuilder.hourlyBuckets(for: allRecords, on: referenceDate)
         let burnRate = burnRateCalculator.calculate(records: allRecords, referenceDate: referenceDate)
         let cacheReport = cacheSavingsAnalyzer.analyze(records: scopedRecords)
@@ -181,6 +193,7 @@ public final class UsageCoordinator: @unchecked Sendable {
             config: preferences.budgetConfig,
             referenceDate: referenceDate
         )
+        let spendAnomaly = anomalyDetector.detectSpike(in: baselineBuckets)
 
         return DashboardSnapshot(
             timeRange: timeRange,
@@ -190,11 +203,13 @@ public final class UsageCoordinator: @unchecked Sendable {
             providers: providers,
             models: models,
             projects: projects,
+            sessions: sessions,
             dailyBuckets: dailyBuckets,
             hourlyBuckets: hourlyBuckets,
             burnRate: burnRate,
             cacheReport: cacheReport,
             budgetEvaluation: budgetEvaluation,
+            spendAnomaly: spendAnomaly,
             totalRecordCount: allRecords.count
         )
     }
