@@ -122,4 +122,47 @@ final class UsageAggregatorTests: XCTestCase {
         XCTAssertEqual(projects[0].projectName, "token-bar")
         XCTAssertEqual(projects[0].topModel, "Claude Opus 4.5")
     }
+
+    func testSessionBreakdownGroupsAndSortsByLatestActivity() {
+        let now = makeDate(year: 2026, month: 6, day: 20, hour: 15)
+        let records = [
+            TokenUsageRecord(
+                timestamp: makeDate(year: 2026, month: 6, day: 20, hour: 9),
+                provider: .claudeCode,
+                model: "claude-sonnet-4-5",
+                inputTokens: 10_000,
+                outputTokens: 2_000,
+                sessionId: "sess-a",
+                projectPath: "/Users/jordan/Projects/token-bar"
+            ),
+            TokenUsageRecord(
+                timestamp: makeDate(year: 2026, month: 6, day: 20, hour: 10),
+                provider: .claudeCode,
+                model: "claude-sonnet-4-5",
+                inputTokens: 15_000,
+                outputTokens: 3_000,
+                sessionId: "sess-a",
+                projectPath: "/Users/jordan/Projects/token-bar"
+            ),
+            TokenUsageRecord(
+                timestamp: makeDate(year: 2026, month: 6, day: 20, hour: 14),
+                provider: .codex,
+                model: "gpt-5-codex",
+                inputTokens: 8_000,
+                outputTokens: 1_500,
+                sessionId: "sess-b",
+                projectPath: "/Users/jordan/Projects/cli-tool"
+            )
+        ]
+
+        let aggregator = UsageAggregator(calendar: utcCalendar)
+        let sessions = aggregator.sessionBreakdown(records: records, for: .today, referenceDate: now)
+
+        XCTAssertEqual(sessions.count, 2)
+        XCTAssertEqual(sessions[0].sessionId, "sess-b") // Most recent
+        XCTAssertEqual(sessions[1].sessionId, "sess-a")
+        XCTAssertEqual(sessions[1].eventCount, 2)
+        XCTAssertEqual(sessions[1].totalTokens, 30_000)
+        XCTAssertEqual(sessions[1].durationSeconds, 3600)
+    }
 }
