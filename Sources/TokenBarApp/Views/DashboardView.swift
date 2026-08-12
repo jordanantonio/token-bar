@@ -24,6 +24,8 @@ struct DashboardView: View {
                         overviewContent
                     case .projects:
                         ProjectsUsageView(projects: viewModel.snapshot.projects)
+                    case .sessions:
+                        SessionsListView(sessions: viewModel.snapshot.sessions)
                     case .settings:
                         SettingsView(viewModel: viewModel)
                     }

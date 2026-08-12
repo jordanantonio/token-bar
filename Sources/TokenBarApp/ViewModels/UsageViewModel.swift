@@ -7,6 +7,7 @@ import TokenBarCore
 enum DashboardTab: String, CaseIterable, Identifiable {
     case overview = "Overview"
     case projects = "Projects"
+    case sessions = "Sessions"
     case settings = "Settings"
 
     var id: String { rawValue }
@@ -15,6 +16,7 @@ enum DashboardTab: String, CaseIterable, Identifiable {
         switch self {
         case .overview: return "chart.bar.fill"
         case .projects: return "folder.fill"
+        case .sessions: return "clock.arrow.circlepath"
         case .settings: return "gearshape.fill"
         }
     }
