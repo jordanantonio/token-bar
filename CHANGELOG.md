@@ -2,6 +2,13 @@
 
 All notable changes to TokenBar are documented in this file.
 
+## [1.1.0] - 2026-08-14
+
+### Added
+- Sessions tab listing recent coding-agent sessions with project, model, duration, tokens, and cost.
+- Daily spend spike detection (`UsageAnomalyDetector`) with a warning banner on the Overview tab.
+- `GenericAPILogParser` in `TokenBarCore` for Anthropic, OpenAI, and Gemini API JSONL logs.
+
 ## [1.0.0] - 2026-08-05
 
 ### Added

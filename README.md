@@ -17,6 +17,8 @@ A native macOS menu bar app built with **SwiftUI** and **Swift Charts** to track
 - **Prompt-Cache Savings Analyzer**: Calculates your cache hit ratio, gross savings, cache-write overhead, and net USD saved.
 - **Burn Rate & Monthly Projections**: Rolling hourly spend velocity (`$/hr`) and projected monthly spend based on month-to-date pacing.
 - **Budgets & Threshold Alerts**: Configurable daily and monthly cost/token limits with warning (75%), critical (90%), and exceeded (100%) states plus cooldown tracking.
+- **Session Inspector**: Browse recent Claude Code and Codex sessions with duration, tokens, and cost per session.
+- **Spend Spike Detection**: Get a warning when today's spend is well above your recent daily average.
 - **Per-Project Attribution**: See which repositories consume the most tokens and which models they use.
 - **Import / Export**: Import custom usage logs or export your full history as JSON or RFC-4180 CSV.
 
