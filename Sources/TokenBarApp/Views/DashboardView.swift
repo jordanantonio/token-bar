@@ -81,6 +81,18 @@ struct DashboardView: View {
                 config: viewModel.preferences.budgetConfig
             )
 
+            if let anomaly = viewModel.snapshot.spendAnomaly {
+                Label(anomaly.message, systemImage: "chart.line.uptrend.xyaxis")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.orange)
+                    .padding(8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(Color.orange.opacity(0.12))
+                    )
+            }
+
             KPIHeroGridView(
                 summary: viewModel.snapshot.summary,
                 cacheReport: viewModel.snapshot.cacheReport,
